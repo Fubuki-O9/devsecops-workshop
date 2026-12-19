@@ -2,8 +2,10 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: devsecops-app
+  labels:
+    app: devsecops-app
 spec:
-  replicas: 1
+  replicas: 2
   selector:
     matchLabels:
       app: devsecops-app
@@ -12,11 +14,40 @@ spec:
       labels:
         app: devsecops-app
     spec:
-      containers:
-      - name: web
-        image: ghcr.io/uzair/devsecops-app:latest
-        imagePullPolicy: Always
-        ports:
-        - containerPort: 3000
+      # Pull the image from GitHub Container Registry using the secret the
+      # pipeline creates (see the "Create GHCR Secret" step in the workflow).
       imagePullSecrets:
-      - name: ghcr-secret
+        - name: ghcr-secret
+      containers:
+        - name: web                      # must match `kubectl set image ... web=`
+          image: ghcr.io/fubuki-o9/devsecops-app:latest
+          ports:
+            - containerPort: 3000
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "250m"
+              memory: "128Mi"
+          # Liveness/readiness use the app's "/" route which returns 200.
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          # Basic container hardening (DevSecOps hygiene).
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
